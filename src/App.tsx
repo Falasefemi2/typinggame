@@ -95,7 +95,7 @@ export default function App(){
       {view.kind==='map' && <LessonMap store={store} onSelect={handleSelect} onPractice={handlePractice} onSettingsChange={persist} />}
 
       {view.kind==='typing' && (
-        <TypingScreen key={view.id+view.text+view.timer.mode+view.timer.durationMs} text={view.text} allowBackspace={view.allowBackspace} xp={store.xp} timer={view.timer} onComplete={handleComplete} onExit={()=>setView({kind:'map'})} sounds={sounds} />
+        <TypingScreen key={view.id+view.text+view.timer.mode+view.timer.durationMs} text={view.text} allowBackspace={view.allowBackspace} timer={view.timer} onComplete={handleComplete} onExit={()=>setView({kind:'map'})} sounds={sounds} />
       )}
 
       {view.kind==='results' && (

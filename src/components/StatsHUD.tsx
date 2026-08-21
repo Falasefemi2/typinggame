@@ -1,4 +1,4 @@
-export function StatsHUD({ wpm, acc, streak, xp }: { wpm:number; acc:number; streak:number; xp:number }) {
+export function StatsHUD({ wpm, acc, streak }: { wpm:number; acc:number; streak:number }) {
   return (
     <div className="flex gap-1 sm:gap-2">
       <Stat label="WPM" value={String(wpm)} color="bg-sky-500" />

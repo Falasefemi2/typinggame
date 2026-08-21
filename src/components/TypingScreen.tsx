@@ -4,8 +4,8 @@ import { VirtualKeyboard } from './VirtualKeyboard'
 import { Mascot, type Mood } from './Mascot'
 import { StatsHUD } from './StatsHUD'
 
-export function TypingScreen({ text, allowBackspace, xp, timer, onComplete, onExit, sounds }:{
-  text: string; allowBackspace: boolean; xp:number; timer: TimerConfig
+export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, sounds }:{
+  text: string; allowBackspace: boolean; timer: TimerConfig
   onComplete: (s: TypingSession, timedOut: boolean)=>void; onExit: ()=>void;
   sounds: { key:()=>void; error:()=>void; combo:()=>void; done:()=>void; tick:()=>void; tickUrgent:()=>void }
 }) {
@@ -149,7 +149,7 @@ export function TypingScreen({ text, allowBackspace, xp, timer, onComplete, onEx
     <div className="max-w-3xl mx-auto p-2.5 sm:p-4 flex flex-col gap-2.5 sm:gap-4">
       <div className="flex items-center justify-between gap-2">
         <button onClick={onExit} className="text-xs sm:text-sm font-black px-2.5 sm:px-3 py-1.5 rounded-full bg-white border-2 border-slate-900 shadow active:scale-95 transition-transform no-select">← MAP</button>
-        <StatsHUD wpm={live.wpm} acc={live.acc} streak={live.streak} xp={xp} />
+        <StatsHUD wpm={live.wpm} acc={live.acc} streak={live.streak} />
       </div>
 
       {/* Prominent Timer Block */}
