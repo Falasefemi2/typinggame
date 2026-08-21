@@ -1,0 +1,212 @@
+import { useRef, useEffect, useState, useCallback } from 'react'
+import { TypingSession, formatTime, type TimerConfig } from '../engine/typingEngine'
+import { VirtualKeyboard } from './VirtualKeyboard'
+import { Mascot, type Mood } from './Mascot'
+import { StatsHUD } from './StatsHUD'
+
+export function TypingScreen({ text, allowBackspace, xp, timer, onComplete, onExit, sounds }:{
+  text: string; allowBackspace: boolean; xp:number; timer: TimerConfig
+  onComplete: (s: TypingSession, timedOut: boolean)=>void; onExit: ()=>void;
+  sounds: { key:()=>void; error:()=>void; combo:()=>void; done:()=>void; tick:()=>void; tickUrgent:()=>void }
+}) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const spansRef = useRef<HTMLSpanElement[]>([])
+  const caretRef = useRef<HTMLDivElement>(null)
+  const sessionRef = useRef<TypingSession>(new TypingSession(text, allowBackspace, timer))
+  const [live, setLive] = useState({ wpm:0, acc:100, streak:0, elapsed:0, remaining: timer.mode==='countdown'?timer.durationMs:0 })
+  const [pressed, setPressed] = useState<string|null>(null)
+  const [mood, setMood] = useState<Mood>('idle')
+  // countdown cue guards - reset per session
+  const cue10Ref = useRef(false)
+  const cue3Ref = useRef(false)
+  const completedRef = useRef(false)
+
+  useEffect(()=>{
+    sessionRef.current = new TypingSession(text, allowBackspace, timer)
+    spansRef.current.forEach(el=>{
+      el.className='mono text-lg sm:text-xl leading-8 px-[1px] rounded text-slate-400'
+    })
+    cue10Ref.current=false; cue3Ref.current=false; completedRef.current=false
+    setLive({wpm:0,acc:100,streak:0,elapsed:0,remaining: timer.mode==='countdown'?timer.durationMs:0})
+    setMood('idle')
+    requestAnimationFrame(()=>updateCaret(0))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, allowBackspace, timer.mode, timer.durationMs])
+
+  // SINGLE rAF loop for all throttled HUD values including timer - ~250ms
+  useEffect(()=>{
+    let raf=0; let last=0
+    const loop = (now:number)=>{
+      if (now-last > 250) {
+        const s=sessionRef.current
+        const perfNow = performance.now()
+        const elapsed = s.elapsed(perfNow)
+        const remaining = s.remaining(perfNow)
+        setLive({ wpm: s.wpm(perfNow), acc: s.accuracy(), streak: s.streak, elapsed, remaining })
+        // countdown cues + expiry - routed through same loop, no second interval
+        if (s.timer.mode==='countdown' && s.startTime!==null && !completedRef.current) {
+          if (!cue10Ref.current && remaining <= 10000 && remaining > 3000) { cue10Ref.current=true; sounds.tick() }
+          if (!cue3Ref.current && remaining <= 3000 && remaining > 0) { cue3Ref.current=true; sounds.tickUrgent() }
+          if (s.isExpired(perfNow)) {
+            completedRef.current=true
+            sounds.done()
+            onComplete(s, true)
+            return // stop loop
+          }
+        }
+        last=now
+      }
+      raf=requestAnimationFrame(loop)
+    }
+    raf=requestAnimationFrame(loop)
+    return ()=>cancelAnimationFrame(raf)
+  }, [onComplete, sounds])
+
+  const updateCaret = useCallback((pos:number)=>{
+    const el = spansRef.current[pos] ?? spansRef.current[spansRef.current.length-1]
+    const c = caretRef.current
+    const container = containerRef.current
+    if (!el || !c || !container) return
+    const crect = container.getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    const atEnd = pos >= spansRef.current.length
+    const x = atEnd ? rect.right - crect.left : rect.left - crect.left
+    const y = rect.top - crect.top
+    c.style.transform = `translate(${x}px, ${y}px)`
+    c.style.height = `${rect.height}px`
+    c.style.opacity = '1'
+  }, [])
+
+  const handleKey = useCallback((e: KeyboardEvent)=>{
+    if (completedRef.current) return
+    if (e.key==='Tab') e.preventDefault()
+    const s = sessionRef.current
+    const beforePos = s.pos
+    const res = s.handleKey(e.key)
+    if (res.action==='ignored') return
+    e.preventDefault()
+    setPressed(e.key); setTimeout(()=>setPressed(null), 120)
+
+    if (res.action==='backspace') {
+      const span = spansRef.current[s.pos]
+      if (span) { span.className='mono text-lg sm:text-xl leading-8 px-[1px] rounded text-slate-400'; span.style.animation='' }
+      updateCaret(s.pos)
+      setMood('idle')
+      return
+    }
+    const span = spansRef.current[beforePos]
+    if (span) {
+      if (res.correct) {
+        span.className='mono text-lg sm:text-xl leading-8 px-[1px] rounded bg-emerald-100 text-emerald-700'
+        sounds.key()
+        if (s.streak>=5 && s.streak%5===0) { sounds.combo(); setMood('fire') } else { setMood(s.streak>=3 ? 'happy':'idle') }
+      } else {
+        span.className='mono text-lg sm:text-xl leading-8 px-[1px] rounded bg-red-100 text-red-600'
+        span.style.animation='shake 0.25s ease'
+        setTimeout(()=>{ span.style.animation='' }, 300)
+        sounds.error()
+        setMood('oops')
+      }
+    }
+    if (s.pos < spansRef.current.length) {
+      const next = spansRef.current[s.pos]
+      if (next && s.correctness[s.pos]===null) next.classList.add('underline','decoration-2','decoration-sky-400','underline-offset-4')
+    }
+    updateCaret(s.pos)
+    if (res.done) { completedRef.current=true; sounds.done(); setTimeout(()=>onComplete(s,false), 250) }
+  }, [onComplete, sounds, updateCaret])
+
+  useEffect(()=>{
+    const cont = containerRef.current
+    if (!cont) return
+    cont.focus()
+    const onKey = (e: KeyboardEvent)=>handleKey(e)
+    cont.addEventListener('keydown', onKey)
+    return ()=>cont.removeEventListener('keydown', onKey)
+  }, [handleKey])
+
+  const nextChar = sessionRef.current.target[sessionRef.current.pos] ?? ''
+  const isCountdown = timer.mode==='countdown'
+  const remaining = live.remaining
+  // encouraging, not harsh: amber at 10s, soft red pulse at 3s
+  const timerColor = !isCountdown ? 'text-slate-900'
+    : remaining <= 3000 ? 'text-red-500'
+    : remaining <= 10000 ? 'text-amber-500'
+    : 'text-slate-900'
+
+  const progressPct = isCountdown
+    ? (timer.durationMs > 0 ? (remaining / timer.durationMs) * 100 : 0)
+    : 0 // countup: no progress bar needed
+  const progressColor = isCountdown
+    ? remaining <= 3000 ? 'bg-red-500'
+      : remaining <= 10000 ? 'bg-amber-400'
+      : 'bg-sky-500'
+    : ''
+
+  const timerLabel = isCountdown ? formatTime(remaining) : formatTime(live.elapsed)
+
+  return (
+    <div className="max-w-3xl mx-auto p-4 flex flex-col gap-4">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <button onClick={onExit} className="text-sm font-black px-3 py-1.5 rounded-full bg-white border-2 border-slate-900 shadow">← MAP</button>
+        <StatsHUD wpm={live.wpm} acc={live.acc} streak={live.streak} xp={xp} />
+      </div>
+
+      {/* Prominent Timer Block */}
+      <div className="bg-white rounded-2xl border-2 border-slate-900 shadow-[4px_4px_0_0_#0f172a] p-4">
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2">
+            <span className="w-8 h-8 rounded-full bg-violet-500 text-white grid place-items-center text-lg">⏱</span>
+            <span className="text-xs font-black tracking-widest text-slate-400">{isCountdown ? 'TIME REMAINING' : 'ELAPSED TIME'}</span>
+          </div>
+          <span className={`text-[11px] font-black tracking-widest px-2 py-0.5 rounded-full ${isCountdown ? (remaining <= 3000 ? 'bg-red-100 text-red-600' : remaining <= 10000 ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700') : 'bg-slate-100 text-slate-500'}`}>
+            {isCountdown ? `${timer.durationMs/1000}s CHALLENGE` : 'COUNT UP'}
+          </span>
+        </div>
+        <div className="text-center">
+          <div className={`text-5xl sm:text-6xl font-black mono leading-none tracking-tight ${timerColor} transition-colors duration-300`} style={isCountdown && remaining <= 3000 ? { animation: 'pulse 1s ease-in-out infinite' } : undefined}>
+            {timerLabel}
+          </div>
+        </div>
+        {/* Progress bar for countdown */}
+        {isCountdown && (
+          <div className="mt-3 h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+            <div
+              className={`h-full ${progressColor} rounded-full transition-all duration-500 ease-linear`}
+              style={{ width: `${Math.max(0, progressPct)}%` }}
+            />
+          </div>
+        )}
+        {!isCountdown && (
+          <div className="mt-3 flex justify-center gap-4 text-[11px] font-bold text-slate-400">
+            <span>🏆 Best: {live.elapsed > 0 ? formatTime(live.elapsed) : '—'}</span>
+            <span>· Timer starts on first keystroke</span>
+          </div>
+        )}
+      </div>
+
+      <div className="flex justify-center"><Mascot mood={mood} combo={live.streak} /></div>
+
+      <div ref={containerRef} tabIndex={0}
+        className="relative bg-white rounded-2xl border-2 border-slate-900 shadow-[6px_6px_0_0_#0f172a] p-5 sm:p-6 outline-none focus:ring-4 focus:ring-sky-200 min-h-[140px]"
+        aria-label="Typing area">
+        <div ref={caretRef} className="absolute left-0 top-0 w-[3px] bg-sky-500 rounded-full transition-transform duration-75 pointer-events-none" style={{opacity:0}} />
+        <div className="flex flex-wrap gap-y-1">
+          {text.split('').map((ch,i)=>(
+            <span key={i} ref={el=>{ if(el) spansRef.current[i]=el }}
+              className={`mono text-lg sm:text-xl leading-8 px-[1px] rounded ${i===0 ? 'underline decoration-2 decoration-sky-400 underline-offset-4 text-slate-900' : 'text-slate-400'}`}>
+              {ch===' ' ? '\u00A0' : ch}
+            </span>
+          ))}
+        </div>
+        <p className="text-[11px] font-bold tracking-widest text-slate-400 mt-3">
+          FOCUS HERE & TYPE — {allowBackspace ? 'Backspace allowed' : 'No backspace — accuracy first!'} · {isCountdown ? `${timer.durationMs/1000}s challenge` : 'Count-up'}
+        </p>
+      </div>
+
+      <div className="bg-white rounded-2xl border-2 border-slate-900 p-3 shadow flex justify-center overflow-x-auto">
+        <VirtualKeyboard nextChar={nextChar} pressedKey={pressed} />
+      </div>
+    </div>
+  )
+}
