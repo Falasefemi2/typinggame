@@ -146,31 +146,30 @@ export function TypingScreen({ text, allowBackspace, xp, timer, onComplete, onEx
   const timerLabel = isCountdown ? formatTime(remaining) : formatTime(live.elapsed)
 
   return (
-    <div className="max-w-3xl mx-auto p-4 flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <button onClick={onExit} className="text-sm font-black px-3 py-1.5 rounded-full bg-white border-2 border-slate-900 shadow">← MAP</button>
+    <div className="max-w-3xl mx-auto p-2.5 sm:p-4 flex flex-col gap-2.5 sm:gap-4">
+      <div className="flex items-center justify-between gap-2">
+        <button onClick={onExit} className="text-xs sm:text-sm font-black px-2.5 sm:px-3 py-1.5 rounded-full bg-white border-2 border-slate-900 shadow active:scale-95 transition-transform no-select">← MAP</button>
         <StatsHUD wpm={live.wpm} acc={live.acc} streak={live.streak} xp={xp} />
       </div>
 
       {/* Prominent Timer Block */}
-      <div className="bg-white rounded-2xl border-2 border-slate-900 shadow-[4px_4px_0_0_#0f172a] p-4">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-full bg-violet-500 text-white grid place-items-center text-lg">⏱</span>
-            <span className="text-xs font-black tracking-widest text-slate-400">{isCountdown ? 'TIME REMAINING' : 'ELAPSED TIME'}</span>
+      <div className="bg-white rounded-2xl border-2 border-slate-900 shadow-[4px_4px_0_0_#0f172a] p-3 sm:p-4">
+        <div className="flex items-center justify-between mb-1.5 sm:mb-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <span className="w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-violet-500 text-white grid place-items-center text-sm sm:text-lg">⏱</span>
+            <span className="text-[10px] sm:text-xs font-black tracking-widest text-slate-400">{isCountdown ? 'TIME LEFT' : 'ELAPSED'}</span>
           </div>
-          <span className={`text-[11px] font-black tracking-widest px-2 py-0.5 rounded-full ${isCountdown ? (remaining <= 3000 ? 'bg-red-100 text-red-600' : remaining <= 10000 ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700') : 'bg-slate-100 text-slate-500'}`}>
-            {isCountdown ? `${timer.durationMs/1000}s CHALLENGE` : 'COUNT UP'}
+          <span className={`text-[10px] sm:text-[11px] font-black tracking-widest px-1.5 sm:px-2 py-0.5 rounded-full ${isCountdown ? (remaining <= 3000 ? 'bg-red-100 text-red-600' : remaining <= 10000 ? 'bg-amber-100 text-amber-700' : 'bg-sky-100 text-sky-700') : 'bg-slate-100 text-slate-500'}`}>
+            {isCountdown ? `${timer.durationMs/1000}s` : 'COUNT UP'}
           </span>
         </div>
         <div className="text-center">
-          <div className={`text-5xl sm:text-6xl font-black mono leading-none tracking-tight ${timerColor} transition-colors duration-300`} style={isCountdown && remaining <= 3000 ? { animation: 'pulse 1s ease-in-out infinite' } : undefined}>
+          <div className={`text-4xl sm:text-5xl md:text-6xl font-black mono leading-none tracking-tight ${timerColor} transition-colors duration-300`} style={isCountdown && remaining <= 3000 ? { animation: 'pulse 1s ease-in-out infinite' } : undefined}>
             {timerLabel}
           </div>
         </div>
-        {/* Progress bar for countdown */}
         {isCountdown && (
-          <div className="mt-3 h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+          <div className="mt-2 sm:mt-3 h-2.5 sm:h-3 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
             <div
               className={`h-full ${progressColor} rounded-full transition-all duration-500 ease-linear`}
               style={{ width: `${Math.max(0, progressPct)}%` }}
@@ -178,9 +177,9 @@ export function TypingScreen({ text, allowBackspace, xp, timer, onComplete, onEx
           </div>
         )}
         {!isCountdown && (
-          <div className="mt-3 flex justify-center gap-4 text-[11px] font-bold text-slate-400">
+          <div className="mt-2 sm:mt-3 flex justify-center gap-3 sm:gap-4 text-[10px] sm:text-[11px] font-bold text-slate-400">
             <span>🏆 Best: {live.elapsed > 0 ? formatTime(live.elapsed) : '—'}</span>
-            <span>· Timer starts on first keystroke</span>
+            <span className="hidden sm:inline">· Timer starts on first keystroke</span>
           </div>
         )}
       </div>
@@ -188,23 +187,23 @@ export function TypingScreen({ text, allowBackspace, xp, timer, onComplete, onEx
       <div className="flex justify-center"><Mascot mood={mood} combo={live.streak} /></div>
 
       <div ref={containerRef} tabIndex={0}
-        className="relative bg-white rounded-2xl border-2 border-slate-900 shadow-[6px_6px_0_0_#0f172a] p-5 sm:p-6 outline-none focus:ring-4 focus:ring-sky-200 min-h-[140px]"
+        className="relative bg-white rounded-2xl border-2 border-slate-900 shadow-[4px_4px_0_0_#0f172a] sm:shadow-[6px_6px_0_0_#0f172a] p-3 sm:p-5 md:p-6 outline-none focus:ring-4 focus:ring-sky-200 min-h-[100px] sm:min-h-[140px]"
         aria-label="Typing area">
         <div ref={caretRef} className="absolute left-0 top-0 w-[3px] bg-sky-500 rounded-full transition-transform duration-75 pointer-events-none" style={{opacity:0}} />
-        <div className="flex flex-wrap gap-y-1">
+        <div className="flex flex-wrap gap-y-0.5 sm:gap-y-1">
           {text.split('').map((ch,i)=>(
             <span key={i} ref={el=>{ if(el) spansRef.current[i]=el }}
-              className={`mono text-lg sm:text-xl leading-8 px-[1px] rounded ${i===0 ? 'underline decoration-2 decoration-sky-400 underline-offset-4 text-slate-900' : 'text-slate-400'}`}>
+              className={`mono text-base sm:text-lg md:text-xl leading-7 sm:leading-8 px-[1px] rounded ${i===0 ? 'underline decoration-2 decoration-sky-400 underline-offset-4 text-slate-900' : 'text-slate-400'}`}>
               {ch===' ' ? '\u00A0' : ch}
             </span>
           ))}
         </div>
-        <p className="text-[11px] font-bold tracking-widest text-slate-400 mt-3">
-          FOCUS HERE & TYPE — {allowBackspace ? 'Backspace allowed' : 'No backspace — accuracy first!'} · {isCountdown ? `${timer.durationMs/1000}s challenge` : 'Count-up'}
+        <p className="text-[10px] sm:text-[11px] font-bold tracking-widest text-slate-400 mt-2 sm:mt-3">
+          <span className="hidden sm:inline">FOCUS HERE & TYPE — </span>{allowBackspace ? 'Backspace OK' : 'No backspace'} · {isCountdown ? `${timer.durationMs/1000}s` : 'Count-up'}
         </p>
       </div>
 
-      <div className="bg-white rounded-2xl border-2 border-slate-900 p-3 shadow flex justify-center overflow-x-auto">
+      <div className="bg-white rounded-2xl border-2 border-slate-900 p-2 sm:p-3 shadow flex justify-center mobile-overflow-x">
         <VirtualKeyboard nextChar={nextChar} pressedKey={pressed} />
       </div>
     </div>

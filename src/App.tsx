@@ -83,11 +83,11 @@ export default function App(){
   return (
     <div className="min-h-screen bg-[#f8f7ff]">
       <header className="sticky top-0 z-10 bg-white border-b-2 border-slate-900">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="font-black text-lg tracking-tight">⌨️ KEY QUEST</div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-black bg-amber-300 border-2 border-slate-900 px-2 py-1 rounded-full">{store.xp} XP</span>
-            <button onClick={()=>persist(s=>{s.settings.sound=!s.settings.sound})} className="text-xs font-black px-2 py-1 rounded-full border-2 border-slate-900 bg-white">{store.settings.sound?'🔊':'🔇'}</button>
+        <div className="max-w-3xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between">
+          <div className="font-black text-base sm:text-lg tracking-tight">⌨️ KEY QUEST</div>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <span className="text-[10px] sm:text-xs font-black bg-amber-300 border-2 border-slate-900 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full no-select">{store.xp} XP</span>
+            <button onClick={()=>persist(s=>{s.settings.sound=!s.settings.sound})} className="text-xs font-black px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full border-2 border-slate-900 bg-white active:scale-95 transition-transform no-select">{store.settings.sound?'🔊':'🔇'}</button>
           </div>
         </div>
       </header>

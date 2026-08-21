@@ -5,3 +5,46 @@
 
 * { font-family: 'Nunito', system-ui, sans-serif; }
 .mono { font-family: 'JetBrains Mono', monospace; }
+
+/* ── Mobile-first base ─────────────────────────────── */
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+body {
+  /* safe-area insets for notched phones */
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  /* prevent pull-to-refresh on mobile */
+  overscroll-behavior-y: contain;
+  overflow-x: hidden;
+}
+
+/* Prevent text selection on interactive UI chrome */
+.no-select {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Prevent double-tap zoom on buttons */
+button, [role="button"] {
+  touch-action: manipulation;
+}
+
+/* Smooth scroll for anchor-like behavior */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+/* Mobile keyboard container should not cause horizontal overflow */
+.mobile-overflow-x {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.mobile-overflow-x::-webkit-scrollbar { display: none; }
