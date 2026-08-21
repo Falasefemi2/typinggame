@@ -10,12 +10,14 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
   sounds: { key:()=>void; error:()=>void; combo:()=>void; done:()=>void; tick:()=>void; tickUrgent:()=>void }
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const hiddenInputRef = useRef<HTMLInputElement>(null)
   const spansRef = useRef<HTMLSpanElement[]>([])
   const caretRef = useRef<HTMLDivElement>(null)
   const sessionRef = useRef<TypingSession>(new TypingSession(text, allowBackspace, timer))
   const [live, setLive] = useState({ wpm:0, acc:100, streak:0, elapsed:0, remaining: timer.mode==='countdown'?timer.durationMs:0 })
   const [pressed, setPressed] = useState<string|null>(null)
   const [mood, setMood] = useState<Mood>('idle')
+  const [inputFocused, setInputFocused] = useState(false)
   // countdown cue guards - reset per session
   const cue10Ref = useRef(false)
   const cue3Ref = useRef(false)
@@ -77,15 +79,15 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
     c.style.opacity = '1'
   }, [])
 
-  const handleKey = useCallback((e: KeyboardEvent)=>{
+  // Process a single character through the session (shared by desktop keyboard + mobile input)
+  const processKey = useCallback((key: string)=>{
     if (completedRef.current) return
-    if (e.key==='Tab') e.preventDefault()
     const s = sessionRef.current
     const beforePos = s.pos
-    const res = s.handleKey(e.key)
+    const res = s.handleKey(key)
     if (res.action==='ignored') return
-    e.preventDefault()
-    setPressed(e.key); setTimeout(()=>setPressed(null), 120)
+
+    setPressed(key); setTimeout(()=>setPressed(null), 120)
 
     if (res.action==='backspace') {
       const span = spansRef.current[s.pos]
@@ -116,14 +118,63 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
     if (res.done) { completedRef.current=true; sounds.done(); setTimeout(()=>onComplete(s,false), 250) }
   }, [onComplete, sounds, updateCaret])
 
+  // Desktop: keydown on the container div
   useEffect(()=>{
     const cont = containerRef.current
     if (!cont) return
     cont.focus()
-    const onKey = (e: KeyboardEvent)=>handleKey(e)
+    const onKey = (e: KeyboardEvent)=>{
+      if (e.key==='Tab') e.preventDefault()
+      processKey(e.key)
+    }
     cont.addEventListener('keydown', onKey)
     return ()=>cont.removeEventListener('keydown', onKey)
-  }, [handleKey])
+  }, [processKey])
+
+  // Mobile: handle input events from the hidden input
+  // The hidden input receives each keystroke as a single character in its value.
+  // We process the last character, then clear the input so it can receive the next one.
+  const handleMobileInput = useCallback((_e: React.FormEvent<HTMLInputElement>)=>{
+    const input = hiddenInputRef.current
+    if (!input || completedRef.current) return
+    const val = input.value
+    if (val.length > 0) {
+      // Process each character typed (handles multi-char paste etc.)
+      for (const ch of val) {
+        if (ch === 'Backspace') {
+          processKey('Backspace')
+        } else {
+          processKey(ch)
+        }
+      }
+      // Clear the input so it can receive the next keystroke
+      input.value = ''
+    }
+  }, [processKey])
+
+  // Mobile: detect when user presses backspace via keydown on hidden input
+  const handleMobileKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>)=>{
+    if (e.key === 'Backspace') {
+      e.preventDefault()
+      processKey('Backspace')
+    }
+  }, [processKey])
+
+  // Focus the hidden input — called on tap and on mount
+  const focusInput = useCallback(()=>{
+    const input = hiddenInputRef.current
+    if (input) {
+      input.focus()
+      setInputFocused(true)
+    }
+  }, [])
+
+  // Auto-focus the hidden input on mount (desktop will also get focus via the container div)
+  useEffect(()=>{
+    // Small delay to ensure DOM is ready
+    const timer = setTimeout(()=> focusInput(), 100)
+    return ()=> clearTimeout(timer)
+  }, [focusInput])
 
   const nextChar = sessionRef.current.target[sessionRef.current.pos] ?? ''
   const isCountdown = timer.mode==='countdown'
@@ -186,9 +237,28 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
 
       <div className="flex justify-center"><Mascot mood={mood} combo={live.streak} /></div>
 
+      {/* Typing area — taps focus the hidden input to open mobile keyboard */}
       <div ref={containerRef} tabIndex={0}
-        className="relative bg-white rounded-2xl border-2 border-slate-900 shadow-[4px_4px_0_0_#0f172a] sm:shadow-[6px_6px_0_0_#0f172a] p-3 sm:p-5 md:p-6 outline-none focus:ring-4 focus:ring-sky-200 min-h-[100px] sm:min-h-[140px]"
+        onClick={focusInput}
+        className={`relative bg-white rounded-2xl border-2 shadow-[4px_4px_0_0_#0f172a] sm:shadow-[6px_6px_0_0_#0f172a] p-3 sm:p-5 md:p-6 outline-none focus:ring-4 focus:ring-sky-200 min-h-[100px] sm:min-h-[140px] ${inputFocused ? 'border-slate-900' : 'border-sky-400 border-dashed'}`}
         aria-label="Typing area">
+
+        {/* Hidden input — captures mobile keyboard events */}
+        <input
+          ref={hiddenInputRef}
+          type="text"
+          autoCapitalize="off"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          className="absolute inset-0 w-full h-full opacity-0 z-10 cursor-text"
+          style={{ caretColor: 'transparent' }}
+          onInput={handleMobileInput}
+          onKeyDown={handleMobileKeyDown}
+          onFocus={()=>setInputFocused(true)}
+          onBlur={()=>setInputFocused(false)}
+        />
+
         <div ref={caretRef} className="absolute left-0 top-0 w-[3px] bg-sky-500 rounded-full transition-transform duration-75 pointer-events-none" style={{opacity:0}} />
         <div className="flex flex-wrap gap-y-0.5 sm:gap-y-1">
           {text.split('').map((ch,i)=>(
@@ -201,6 +271,17 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
         <p className="text-[10px] sm:text-[11px] font-bold tracking-widest text-slate-400 mt-2 sm:mt-3">
           <span className="hidden sm:inline">FOCUS HERE & TYPE — </span>{allowBackspace ? 'Backspace OK' : 'No backspace'} · {isCountdown ? `${timer.durationMs/1000}s` : 'Count-up'}
         </p>
+
+        {/* Mobile tap-to-start overlay */}
+        {!inputFocused && (
+          <div className="absolute inset-0 flex items-center justify-center bg-white/80 rounded-2xl z-20 sm:hidden pointer-events-none">
+            <div className="text-center px-4">
+              <div className="text-3xl mb-2">👆</div>
+              <div className="text-sm font-black text-slate-700">Tap here to start typing</div>
+              <div className="text-[11px] font-bold text-slate-400 mt-1">Your keyboard will appear</div>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="bg-white rounded-2xl border-2 border-slate-900 p-2 sm:p-3 shadow flex justify-center mobile-overflow-x">
