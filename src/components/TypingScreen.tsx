@@ -4,7 +4,7 @@ import { VirtualKeyboard } from './VirtualKeyboard'
 import { Mascot, type Mood } from './Mascot'
 import { StatsHUD } from './StatsHUD'
 
-export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, sounds }:{
+export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, sounds }:{ 
   text: string; allowBackspace: boolean; timer: TimerConfig
   onComplete: (s: TypingSession, timedOut: boolean)=>void; onExit: ()=>void;
   sounds: { key:()=>void; error:()=>void; combo:()=>void; done:()=>void; tick:()=>void; tickUrgent:()=>void }
@@ -18,6 +18,8 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
   const [pressed, setPressed] = useState<string|null>(null)
   const [mood, setMood] = useState<Mood>('idle')
   const [inputFocused, setInputFocused] = useState(false)
+  // Track input value length for mobile input event handling
+  const lastInputLenRef = useRef(0)
   // countdown cue guards - reset per session
   const cue10Ref = useRef(false)
   const cue3Ref = useRef(false)
@@ -29,13 +31,14 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
       el.className='mono text-lg sm:text-xl leading-8 px-[1px] rounded text-slate-400'
     })
     cue10Ref.current=false; cue3Ref.current=false; completedRef.current=false
+    lastInputLenRef.current = 0
     setLive({wpm:0,acc:100,streak:0,elapsed:0,remaining: timer.mode==='countdown'?timer.durationMs:0})
     setMood('idle')
     requestAnimationFrame(()=>updateCaret(0))
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, allowBackspace, timer.mode, timer.durationMs])
 
-  // SINGLE rAF loop for all throttled HUD values including timer - ~250ms
+  // Single rAF loop for all throttled HUD values including timer - ~250ms
   useEffect(()=>{
     let raf=0; let last=0
     const loop = (now:number)=>{
@@ -131,18 +134,33 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
     return ()=>cont.removeEventListener('keydown', onKey)
   }, [processKey])
 
-  // Mobile: use keydown on the hidden input for ALL characters.
-  // keydown fires exactly once per keystroke (no accumulation like input.value).
-  // stopPropagation prevents the event from also reaching the container div handler.
-  const handleMobileKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>)=>{
+  // Mobile: onInput event handler — reads the actual character the browser inserted.
+  // This is far more reliable than keydown on mobile keyboards where e.key is often wrong.
+  // We track value length: if it grew, a character was inserted; if it shrank, backspace was used.
+  const handleMobileInput = useCallback((e: React.FormEvent<HTMLInputElement>)=>{
     e.stopPropagation()
-    if (e.key === 'Backspace') {
-      e.preventDefault()
+    const input = hiddenInputRef.current
+    if (!input) return
+
+    const currentVal = input.value
+    const currentLen = currentVal.length
+    const prevLen = lastInputLenRef.current
+
+    if (currentLen > prevLen) {
+      // A character was inserted — process only the last character (handles rapid typing)
+      const newChar = currentVal[currentLen - 1]
+      if (newChar) {
+        processKey(newChar)
+      }
+    } else if (currentLen < prevLen) {
+      // Backspace was pressed
       processKey('Backspace')
-    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      e.preventDefault()
-      processKey(e.key)
     }
+
+    // Clear the input value after reading so it can receive the next character
+    // This prevents value accumulation during fast typing
+    input.value = ''
+    lastInputLenRef.current = 0
   }, [processKey])
 
   // Focus the hidden input — called on tap and on mount
@@ -154,17 +172,15 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
     }
   }, [])
 
-  // Auto-focus the hidden input on mount (desktop will also get focus via the container div)
+  // Auto-focus the hidden input on mount
   useEffect(()=>{
-    // Small delay to ensure DOM is ready
-    const timer = setTimeout(()=> focusInput(), 100)
-    return ()=> clearTimeout(timer)
+    const t = setTimeout(()=> focusInput(), 100)
+    return ()=> clearTimeout(t)
   }, [focusInput])
 
   const nextChar = sessionRef.current.target[sessionRef.current.pos] ?? ''
   const isCountdown = timer.mode==='countdown'
   const remaining = live.remaining
-  // encouraging, not harsh: amber at 10s, soft red pulse at 3s
   const timerColor = !isCountdown ? 'text-slate-900'
     : remaining <= 3000 ? 'text-red-500'
     : remaining <= 10000 ? 'text-amber-500'
@@ -172,7 +188,7 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
 
   const progressPct = isCountdown
     ? (timer.durationMs > 0 ? (remaining / timer.durationMs) * 100 : 0)
-    : 0 // countup: no progress bar needed
+    : 0
   const progressColor = isCountdown
     ? remaining <= 3000 ? 'bg-red-500'
       : remaining <= 10000 ? 'bg-amber-400'
@@ -228,7 +244,7 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
         className={`relative bg-white rounded-2xl border-2 shadow-[4px_4px_0_0_#0f172a] sm:shadow-[6px_6px_0_0_#0f172a] p-3 sm:p-5 md:p-6 outline-none focus:ring-4 focus:ring-sky-200 min-h-[100px] sm:min-h-[140px] ${inputFocused ? 'border-slate-900' : 'border-sky-400 border-dashed'}`}
         aria-label="Typing area">
 
-        {/* Hidden input — captures mobile keyboard events */}
+        {/* Hidden input — captures mobile keyboard input events */}
         <input
           ref={hiddenInputRef}
           type="text"
@@ -239,7 +255,7 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
           spellCheck={false}
           className="absolute inset-0 w-full h-full opacity-0 z-10 cursor-text"
           style={{ caretColor: 'transparent' }}
-          onKeyDown={handleMobileKeyDown}
+          onInput={handleMobileInput}
           onFocus={()=>setInputFocused(true)}
           onBlur={()=>setInputFocused(false)}
         />
