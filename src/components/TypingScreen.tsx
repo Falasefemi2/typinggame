@@ -131,32 +131,17 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
     return ()=>cont.removeEventListener('keydown', onKey)
   }, [processKey])
 
-  // Mobile: handle input events from the hidden input
-  // The hidden input receives each keystroke as a single character in its value.
-  // We process the last character, then clear the input so it can receive the next one.
-  const handleMobileInput = useCallback((_e: React.FormEvent<HTMLInputElement>)=>{
-    const input = hiddenInputRef.current
-    if (!input || completedRef.current) return
-    const val = input.value
-    if (val.length > 0) {
-      // Process each character typed (handles multi-char paste etc.)
-      for (const ch of val) {
-        if (ch === 'Backspace') {
-          processKey('Backspace')
-        } else {
-          processKey(ch)
-        }
-      }
-      // Clear the input so it can receive the next keystroke
-      input.value = ''
-    }
-  }, [processKey])
-
-  // Mobile: detect when user presses backspace via keydown on hidden input
+  // Mobile: use keydown on the hidden input for ALL characters.
+  // keydown fires exactly once per keystroke (no accumulation like input.value).
+  // stopPropagation prevents the event from also reaching the container div handler.
   const handleMobileKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>)=>{
+    e.stopPropagation()
     if (e.key === 'Backspace') {
       e.preventDefault()
       processKey('Backspace')
+    } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault()
+      processKey(e.key)
     }
   }, [processKey])
 
@@ -247,13 +232,13 @@ export function TypingScreen({ text, allowBackspace, timer, onComplete, onExit, 
         <input
           ref={hiddenInputRef}
           type="text"
+          inputMode="text"
           autoCapitalize="off"
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
           className="absolute inset-0 w-full h-full opacity-0 z-10 cursor-text"
           style={{ caretColor: 'transparent' }}
-          onInput={handleMobileInput}
           onKeyDown={handleMobileKeyDown}
           onFocus={()=>setInputFocused(true)}
           onBlur={()=>setInputFocused(false)}
